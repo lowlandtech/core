@@ -74,6 +74,15 @@ public static class TransitionContractDiagnosticCodes
     /// <summary>The capability reference of the document is unknown.</summary>
     public const string CapabilityUnknown = "gs.contract.capability.unknown";
 
+    /// <summary>
+    /// The capability reference of the document is registered by the host, but
+    /// the acting subject is not entitled to it. The capability exists; the
+    /// subject may not use it. This is a different statement from
+    /// <see cref="CapabilityUnknown"/>, which says the host knows no such
+    /// capability at all.
+    /// </summary>
+    public const string CapabilityNotEntitled = "gs.contract.capability.notEntitled";
+
     /// <summary>The capability reference of the document is misclassified.</summary>
     public const string CapabilityMisclassified = "gs.contract.capability.misclassified";
 

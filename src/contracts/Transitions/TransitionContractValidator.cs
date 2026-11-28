@@ -24,13 +24,23 @@ namespace LowlandTech.Core.Contracts.Transitions;
 /// passes the keys it provides.
 /// </param>
 /// <param name="DeclaredContentHash">The content hash the host declares for the document.</param>
+/// <param name="EntitledCapabilities">
+/// The capabilities the acting subject may use. No entitlement at all means that
+/// the host declines to constrain the subject, so a registered capability is
+/// admitted exactly as it is admitted when this input is absent. A set that
+/// excludes a registered capability refuses it with the named not-entitled
+/// refusal. An unregistered capability is refused as unknown regardless of this
+/// input, because a capability the host does not register cannot be one the
+/// subject is entitled to use.
+/// </param>
 public sealed record TransitionAdmissionRequest(
     TransitionDefinitionDocument Document,
     string ExpectedOwner,
     PortablePluginScope? Scope = null,
     PortablePluginScope? ExpectedScope = null,
     IReadOnlyCollection<string>? KnownCapabilities = null,
-    PortablePluginContentHash? DeclaredContentHash = null);
+    PortablePluginContentHash? DeclaredContentHash = null,
+    IReadOnlyCollection<string>? EntitledCapabilities = null);
 
 /// <summary>
 /// Validates a transition document and names every refusal of an inadmissible
@@ -155,7 +165,8 @@ public static class TransitionContractValidator
                 "The plugin scope does not match the scope of the host.",
                 "scope"));
 
-        ValidateCapability(request.Document.Capability, request.KnownCapabilities, diagnostics);
+        ValidateCapability(request.Document.Capability, request.KnownCapabilities,
+            request.EntitledCapabilities, diagnostics);
         ValidateContentHash(request.Document, request.DeclaredContentHash, diagnostics);
         return diagnostics;
     }
@@ -466,6 +477,7 @@ public static class TransitionContractValidator
     private static void ValidateCapability(
         string? capability,
         IReadOnlyCollection<string>? knownCapabilities,
+        IReadOnlyCollection<string>? entitledCapabilities,
         List<TransitionContractDiagnostic> diagnostics)
     {
         if (string.IsNullOrWhiteSpace(capability)) return;
@@ -473,20 +485,36 @@ public static class TransitionContractValidator
         // capability, so the contract has nothing to compare against. An empty
         // registration is the host that registered no capability at all, so
         // every declared capability is unregistered and the refusal applies.
-        if (knownCapabilities is null) return;
-        if (knownCapabilities.Contains(capability, StringComparer.Ordinal)) return;
-
-        var reference = CapabilityReference.Parse(capability);
-        diagnostics.Add(new TransitionContractDiagnostic(
-            TransitionContractDiagnosticCodes.CapabilityUnknown,
-            $"Capability '{capability}' is not registered.",
-            "capability"));
-
-        if (reference.IsKernel && !reference.IsFixed)
+        if (knownCapabilities is not null
+            && !knownCapabilities.Contains(capability, StringComparer.Ordinal))
+        {
+            var reference = CapabilityReference.Parse(capability);
             diagnostics.Add(new TransitionContractDiagnostic(
-                TransitionContractDiagnosticCodes.CapabilityMisclassified,
-                $"The kernel capability '{capability}' is not one of the fixed capabilities of the platform.",
+                TransitionContractDiagnosticCodes.CapabilityUnknown,
+                $"Capability '{capability}' is not registered.",
                 "capability"));
+
+            if (reference.IsKernel && !reference.IsFixed)
+                diagnostics.Add(new TransitionContractDiagnostic(
+                    TransitionContractDiagnosticCodes.CapabilityMisclassified,
+                    $"The kernel capability '{capability}' is not one of the fixed capabilities of the platform.",
+                    "capability"));
+
+            // An unregistered capability cannot be one the subject is entitled
+            // to use, so the unknown refusal is the whole answer.
+            return;
+        }
+
+        // The capability is registered, or the host declines to constrain the
+        // registration. Absent entitlement is the host that declines to
+        // constrain the subject, so the admission is unchanged.
+        if (entitledCapabilities is null) return;
+        if (entitledCapabilities.Contains(capability, StringComparer.Ordinal)) return;
+
+        diagnostics.Add(new TransitionContractDiagnostic(
+            TransitionContractDiagnosticCodes.CapabilityNotEntitled,
+            $"Capability '{capability}' is registered, but the acting subject is not entitled to it.",
+            "capability"));
     }
 
     private static void ValidateContentHash(
