@@ -36,3 +36,21 @@ Console.WriteLine($"capability={contract.Capability}");
 Console.WriteLine($"cases={contract.Aspects.UseCase.Cases.Count}");
 Console.WriteLine($"diagnostics={diagnostics.Count}");
 Console.WriteLine("roundTrip=identical");
+
+// The capability entitlement of CORE0018, reached through the package alone:
+// an unregistered capability is unknown, a registered one the subject may not
+// use is not entitled, and an absent entitlement changes nothing.
+var scope = new LowlandTech.Core.Contracts.Plugins.PortablePluginScope("harness.local", null, null, null, null);
+var registered = new[] { contract.Capability };
+var unknown = TransitionContractValidator.Admit(new TransitionAdmissionRequest(
+    contract, contract.Plugin, scope, scope, new[] { "component.other" }, null, registered));
+Console.WriteLine($"unknownRefusal={unknown.FirstOrDefault(d => d.Code == TransitionContractDiagnosticCodes.CapabilityUnknown)?.Code}");
+var notEntitled = TransitionContractValidator.Admit(new TransitionAdmissionRequest(
+    contract, contract.Plugin, scope, scope, registered, null, Array.Empty<string>()));
+var refusal = notEntitled.FirstOrDefault(d => d.Code == TransitionContractDiagnosticCodes.CapabilityNotEntitled);
+Console.WriteLine($"notEntitledRefusal={refusal?.Code}");
+Console.WriteLine($"notEntitledNamesCapability={(refusal is not null && refusal.Message.Contains(contract.Capability, StringComparison.Ordinal))}");
+var absent = TransitionContractValidator.Admit(new TransitionAdmissionRequest(
+    contract, contract.Plugin, scope, scope, registered));
+Console.WriteLine($"absentEntitlementDiagnostics={absent.Count}");
+

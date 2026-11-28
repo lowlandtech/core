@@ -88,7 +88,11 @@ try {
     Invoke-DotNet @('restore', $project, '--configfile', $config, '--packages', $consumerPackages, "-p:ContractsPackageVersion=$Version")
     Invoke-DotNet @('build', $project, '-c', 'Release', '--no-restore', "-p:ContractsPackageVersion=$Version")
     $report = Invoke-DotNetCapture @('run', '--project', $project, '-c', 'Release', '--no-build', '--no-restore', "-p:ContractsPackageVersion=$Version") (Join-Path $staging 'consumer-run.log')
-    foreach ($expected in @('contractAssembly=LowlandTech.Core.Contracts', 'schema=gs.transition/v1', 'kind=transition', 'diagnostics=0', 'roundTrip=identical')) {
+    foreach ($expected in @('contractAssembly=LowlandTech.Core.Contracts', 'schema=gs.transition/v1', 'kind=transition', 'diagnostics=0', 'roundTrip=identical',
+            'unknownRefusal=gs.contract.capability.unknown',
+            'notEntitledRefusal=gs.contract.capability.notEntitled',
+            'notEntitledNamesCapability=True',
+            'absentEntitlementDiagnostics=0')) {
         if ($report -notlike "*$expected*") { throw "The isolated contract consumer did not report $expected" }
     }
     $assets = Get-Content -LiteralPath (Join-Path $consumer 'ContractsConsumer/obj/project.assets.json') -Raw | ConvertFrom-Json
